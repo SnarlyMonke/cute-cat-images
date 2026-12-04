@@ -28,6 +28,10 @@ from pathlib import Path
 
 try:
     from PIL import Image
+    try:
+        import pillow_avif  # noqa: F401  (pip install pillow-avif-plugin)
+    except ImportError:
+        pass
 except ImportError:  # pragma: no cover
     Image = None  # type: ignore
 
@@ -152,49 +156,54 @@ def fill_gaps(raw_dir: Path, output_ext: str, format_name: str) -> None:
 
 def main() -> int:
     root = Path(__file__).resolve().parent
-    raw_dir = root / "cats"
 
-    if not raw_dir.exists():
-        print(f"ERROR: input directory does not exist: {raw_dir}")
-        return 1
+    paths = ["cats", "christmas-cats"]
 
-    # Process PNGs.
-    png_processed = process_format(
-        raw_dir,
-        {".png", ".jpg", ".jpeg", ".jfif"},
-        ".png",
-        "PNG"
-    )
-    fill_gaps(raw_dir, ".png", "PNG")
+    for path in paths:
+        raw_dir = root / path
 
-    # Process GIFs.
-    gif_processed = process_format(raw_dir, {".gif"}, ".gif", "GIF")
-    fill_gaps(raw_dir, ".gif", "GIF")
+        if not raw_dir.exists():
+            print(f"ERROR: input directory does not exist: {raw_dir}")
+            return 1
 
-    # Count PNG files.
-    png_count = sum(
-        1 for p in raw_dir.iterdir()
-        if p.is_file() and re.match(r'^\d{10}\.png$', p.name)
-    )
+        # Process PNGs.
+        png_processed = process_format(
+            raw_dir,
+            {".png", ".jpg", ".jpeg", ".jfif", ".avif"},
+            ".png",
+            "PNG"
+        )
+        fill_gaps(raw_dir, ".png", "PNG")
 
-    # Count GIF files.
-    gif_count = sum(
-        1 for p in raw_dir.iterdir()
-        if p.is_file() and re.match(r'^\d{10}\.gif$', p.name)
-    )
+        # Process GIFs.
+        gif_processed = process_format(raw_dir, {".gif"}, ".gif", "GIF")
+        fill_gaps(raw_dir, ".gif", "GIF")
 
-    # Write count files.
-    png_count_file = raw_dir / "image_count.txt"
-    png_count_file.write_text(str(png_count) + "\n", encoding="utf-8")
+        # Count PNG files.
+        png_count = sum(
+            1 for p in raw_dir.iterdir()
+            if p.is_file() and re.match(r'^\d{10}\.png$', p.name)
+        )
 
-    gif_count_file = raw_dir / "gif_count.txt"
-    gif_count_file.write_text(str(gif_count) + "\n", encoding="utf-8")
+        # Count GIF files.
+        gif_count = sum(
+            1 for p in raw_dir.iterdir()
+            if p.is_file() and re.match(r'^\d{10}\.gif$', p.name)
+        )
 
-    print(f"\nProcessed {png_processed} PNG files. Total numbered PNGs: {png_count}")
-    print(f"Processed {gif_processed} GIF files. Total numbered GIFs: {gif_count}")
-    print(f"Count files written: {png_count_file}, {gif_count_file}")
+        # Write count files.
+        png_count_file = raw_dir / "image_count.txt"
+        png_count_file.write_text(str(png_count) + "\n", encoding="utf-8")
 
-    input()
+        gif_count_file = raw_dir / "gif_count.txt"
+        gif_count_file.write_text(str(gif_count) + "\n", encoding="utf-8")
+
+        print(f"\nYOOOOOOOO just finished for FOLDER {path}     ({raw_dir})")
+        print(f"Processed {png_processed} PNG files. Total numbered PNGs: {png_count}")
+        print(f"Processed {gif_processed} GIF files. Total numbered GIFs: {gif_count}")
+        print(f"Count files written: {png_count_file}, {gif_count_file}")
+
+        input()
 
     return 0
 
