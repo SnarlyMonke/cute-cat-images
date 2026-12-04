@@ -1,9 +1,10 @@
+
 // ==UserScript==
-// @name         little fello generator
+// @name         little fello generator - Gmail
 // @namespace    http://tampermonkey.net/
-// @version      5.0.90000000000
-// @description  shmello generato
-// @match        https://lms.curtin.edu.au/*
+// @version      6.0
+// @description  shmello generato for Gmail
+// @match        https://mail.google.com/*
 // @grant        none
 // @run-at       document-idle
 // ==/UserScript==
@@ -12,9 +13,10 @@
     'use strict';
 
     const BASE = "https://raw.githubusercontent.com/SnarlyMonke/cute-cat-images/main/cats/";
+    const BASE_CHRISTMAS = "https://raw.githubusercontent.com/SnarlyMonke/cute-cat-images/main/christmas-cats/";
 
-    let currentUrl = location.href;
     let isInjecting = false;
+    let currentUrl = location.href;
 
     function getHourSeed() {
         return Math.floor(Date.now() / (1000 * 60 * 60));
@@ -25,17 +27,56 @@
         return x - Math.floor(x);
     }
 
+    function isDecember() {
+        return new Date().getMonth() === 11;
+    }
+
+    function getBase() {
+        const rand = seededRandom(getHourSeed());
+
+        if (isDecember) {
+            // wonderufl chrustmastime
+            if (rand < 0.1) {
+                return BASE; // 10% chance
+            } else {
+                return BASE_CHRISTMAS; // 90% chance
+            }
+        } else {
+            // boring old every day
+            if (rand < 0.9) {
+                return BASE; // 90% chance
+            } else {
+                return BASE_CHRISTMAS; // 10% chance
+            }
+        }
+    }
+
     async function getRandomImage() {
         try {
+            const currBase = getBase();
+
             const [imgRes, gifRes] = await Promise.all([
-                fetch(BASE + "image_count.txt"),
-                fetch(BASE + "gif_count.txt")
+                fetch(currBase + "image_count.txt"),
+                fetch(currBase + "gif_count.txt")
             ]);
 
-            const imgCount = parseInt((await imgRes.text()).trim(), 10);
-            const gifCount = parseInt((await gifRes.text()).trim(), 10);
+            if (!imgRes.ok || !gifRes.ok) {
+                throw new Error("Failed to fetch image counts");
+            }
+
+            const imgCount = parseInt(
+                (await imgRes.text()).trim(), 10
+            );
+
+            const gifCount = parseInt(
+                (await gifRes.text()).trim(), 10
+            );
 
             const total = imgCount + gifCount;
+
+            if (!total || imgCount < 0 || gifCount < 0) {
+                throw new Error("Invalid image counts");
+            }
 
             const seed = getHourSeed();
             const rand = seededRandom(seed) * total;
@@ -43,131 +84,261 @@
             let num, extension;
 
             if (rand < imgCount) {
-                num = Math.floor(seededRandom(seed + 1) * imgCount);
+                num = Math.floor(
+                    seededRandom(seed + 1) * imgCount
+                );
                 extension = "png";
             } else {
-                num = Math.floor(seededRandom(seed + 2) * gifCount);
+                num = Math.floor(
+                    seededRandom(seed + 2) * gifCount
+                );
                 extension = "gif";
             }
 
             const padded = String(num).padStart(10, '0');
-            return `${BASE}${padded}.${extension}`;
+
+            return `${currBase}${padded}.${extension}`;
 
         } catch (e) {
             console.log("grimbo failure:", e);
-            return "https://placekitten.com/300/200";
+            return "https://raw.githubusercontent.com/SnarlyMonke/cute-cat-images/main/cats/0000000055.png";
         }
     }
 
     function getRandomFelloWord() {
-        const words = ["fello", "shmello", "grimbo", "chumbo", "glumbo"];
+        const words = [
+            "fello",
+            "shmello",
+            "grimbo",
+            "chumbo",
+            "glumbo",
+            "grumbo",
+            "shlumbo"
+        ];
 
         const seed = getHourSeed();
-        const index = Math.floor(seededRandom(seed + 3) * words.length);
+        const index = Math.floor(
+            seededRandom(seed + 3) * words.length
+        );
 
         return words[index];
     }
 
-    function isVisible(el) {
-        return el && el.offsetParent !== null;
+    function getRandomAdjectiveWord() {
+        const words = [
+            "little",
+            "eeny",
+            "wee",
+            "sir",
+            "cheeky"
+        ];
+
+        const jollyWords = [
+            "holly",
+            "jolly",
+            "santa's little",
+            "cheery",
+            "nice",
+            "naughty"
+        ];
+
+        if (isDecember()) {
+            const seed = getHourSeed();
+            const index = Math.floor(
+                seededRandom(seed + 3) * jollyWords.length
+            );
+
+            return jollyWords[index];
+
+        } else {
+            const seed = getHourSeed();
+            const index = Math.floor(
+                seededRandom(seed + 3) * words.length
+            );
+
+            return words[index];
+        }
     }
 
-    function getSidebarContainer() {
-        const courseNav = document.querySelector('#courseMenuPalette_contents');
-        if (isVisible(courseNav)) return courseNav;
+    function isVisible(el) {
+        return el && el.getClientRects().length > 0;
+    }
 
-        const mainNav = document.querySelector('nav[role="navigation"]');
-        if (isVisible(mainNav)) return mainNav;
+    // Gmail sidebar selector from your screenshot
+    function getSidebarContainer() {
+
+        const navs = document.querySelectorAll(
+            '[role="navigation"]'
+        );
+
+        for (const nav of navs) {
+
+            if (!isVisible(nav)) continue;
+
+            const navRect = nav.getBoundingClientRect();
+
+            // Check that this is the left-hand navigation
+            if (
+                navRect.left > window.innerWidth * 0.35 ||
+                navRect.width < 150 ||
+                navRect.width > 450
+            ) continue;
+
+            // Only inspect immediate children.
+            // Gmail's sidebar content is nested here.
+            const children = Array.from(nav.children);
+
+            const candidates = children.filter(el => {
+
+                if (!isVisible(el)) return false;
+
+                const rect = el.getBoundingClientRect();
+
+                return (
+                    rect.width >= 140 &&
+                    rect.width <= 450 &&
+                    rect.height > 200
+                );
+            });
+
+            // Prefer the child containing Gmail's folder labels
+            const content = candidates.filter(el => {
+
+                const text = el.innerText || '';
+
+                return (
+                    /\bInbox\b/i.test(text) &&
+                    /\bSent\b/i.test(text)
+                );
+            });
+
+            if (!content.length) continue;
+
+            // Prefer the child that actually scrolls
+            const scrollable = content.filter(el => {
+                return el.scrollHeight > el.clientHeight + 5;
+            });
+
+            if (scrollable.length) {
+                return scrollable.sort(
+                    (a, b) =>
+                    a.getBoundingClientRect().height -
+                    b.getBoundingClientRect().height
+                )[0];
+            }
+
+            // Gmail may use a parent for scrolling.
+            // Fall back to the content container.
+            return content[0];
+        }
 
         return null;
     }
 
     async function injectGrimbo() {
+
         const nav = getSidebarContainer();
+
         if (!nav) return;
 
-        // ✅ prevent duplicates + race condition
-        if (document.getElementById('grimbo-box') || isInjecting) return;
+        if (
+            document.getElementById('grimbo-box') ||
+            !nav.isConnected ||
+            getSidebarContainer() !== nav
+        ) return;
 
         isInjecting = true;
 
         try {
+
             const img = await getRandomImage();
             const felloWord = getRandomFelloWord();
+            const adjectiveWord = getRandomAdjectiveWord();
 
-            // ❗ check AGAIN after await (important)
-            if (document.getElementById('grimbo-box')) return;
+            // Check again after async fetch
+            if (
+                document.getElementById('grimbo-box') ||
+                !nav.isConnected
+            ) return;
 
             const box = document.createElement('div');
             box.id = 'grimbo-box';
 
-            box.innerHTML = `
-            <div style="
+            // Container styling
+            box.style.cssText = `
                 padding: 10px;
                 margin: 10px;
                 background: rgba(0,0,0,0.25);
                 text-align: center;
                 color: white;
                 font-size: 12px;
-            ">
-                <div style="margin-bottom: 6px; font-weight: bold;">
-                    little ${felloWord} of the hour
-                </div>
-                <img src="${img}" style="width: 100%;">
-            </div>
-        `;
+                border-radius: 8px;
+                position: relative;
+                z-index: 2;
+                box-sizing: border-box;
+            `;
 
-            // 🧼 reset styles first (prevents carry-over bugs)
-            box.style.position = "";
-            box.style.bottom = "";
-            box.style.zIndex = "";
+            // Heading
+            const heading = document.createElement('div');
 
-            // 📚 COURSE PAGE (Blackboard original UI)
-            if (nav.id === "courseMenuPalette_contents") {
+            heading.textContent = `${adjectiveWord} ${felloWord} of the hour`;
 
-                const li = document.createElement('li');
-                li.style.listStyle = "none";
-                li.style.margin = "0";
-                li.style.padding = "0";
+            heading.style.cssText = `
+                margin-bottom: 8px;
+                font-weight: bold;
+                text-shadow: 1px 1px 3px black;
+            `;
 
-                box.style.position = "static";
-                box.style.zIndex = "auto";
-                box.style.background = "transparent";
-                box.style.padding = "5px";
-                box.style.position = "relative";
+            // Image
+            const image = document.createElement('img');
 
-                li.appendChild(box);
+            image.src = img;
+            image.alt = `little ${felloWord}`;
+            image.style.cssText = `
+                width: 100%;
+                height: auto;
+                display: block;
+                border-radius: 5px;
+            `;
 
-                // 🔍 find "Assessments"
-                const items = Array.from(nav.querySelectorAll('li'));
+            image.loading = 'lazy';
 
-                const assessmentsItem = items.find(el =>
-                                                   el.textContent && el.textContent.includes('Assessments')
-                                                  );
+            // sneaky text
+            const subtag = document.createElement('div');
 
-                if (assessmentsItem && assessmentsItem.parentElement) {
-                    // insert AFTER assessments
-                    assessmentsItem.parentElement.insertBefore(li, assessmentsItem.nextSibling);
-                } else {
-                    // fallback (bottom)
-                    nav.appendChild(li);
-                }
+            if (isDecember) {
+                subtag.textContent = `santa waz here 🎅`;
             } else {
-
-                box.style.position = "sticky";
-                box.style.bottom = "0";
-                box.style.zIndex = "999";
-
-                const signOut = Array.from(nav.querySelectorAll('*')).find(el =>
-                                                                           el.textContent && el.textContent.includes('Sign Out')
-                                                                          );
-
-                if (signOut && signOut.parentElement) {
-                    signOut.parentElement.insertBefore(box, signOut);
-                } else {
-                    nav.appendChild(box);
-                }
+                subtag.textContent = `gupling waz here`;
             }
+
+            subtag.style.cssText = `
+                margin-top: 8px;
+                color: rgba(255, 255, 255, 0.3);
+            `;
+
+            box.appendChild(heading);
+            box.appendChild(image);
+            box.appendChild(subtag);
+
+            // Gmail sidebar insertion
+            box.style.cssText += `
+    width: calc(100% - 20px);
+    max-width: 220px;
+    box-sizing: border-box;
+    flex-shrink: 0;
+    margin: 10px;
+`;
+
+            // Add to bottom of sidebar
+            nav.appendChild(box);
+
+            console.log(
+                `little ${felloWord} successfully injected into Gmail!`
+            );
+
+        } catch (e) {
+            console.log("grimbo injection failure:", e);
 
         } finally {
             isInjecting = false;
@@ -175,40 +346,54 @@
     }
 
     function waitForNavAndInject() {
-        const nav = getSidebarContainer();
-        if (nav) {
+
+        if (getSidebarContainer()) {
             injectGrimbo();
         } else {
             setTimeout(waitForNavAndInject, 400);
         }
     }
 
-    // 🚀 Initial run
+    // Initial injection
     waitForNavAndInject();
 
-    // 🔁 Detect SPA navigation (URL changes)
+    // Gmail SPA navigation detection
     setInterval(() => {
+
         if (location.href !== currentUrl) {
+
             currentUrl = location.href;
 
-            // Remove old fello (if any)
             const old = document.getElementById('grimbo-box');
+
             if (old) old.remove();
 
             waitForNavAndInject();
         }
+
     }, 800);
 
-    // 👀 Watch for sidebar being re-rendered (React moment)
-    const observer = new MutationObserver(() => {
-        if (!document.getElementById('grimbo-box')) {
+    // Lightweight Gmail navigation monitor
+    setInterval(() => {
+
+        // Detect SPA navigation
+        if (location.href !== currentUrl) {
+
+            currentUrl = location.href;
+
+            const old = document.getElementById('grimbo-box');
+
+            if (old) old.remove();
+        }
+
+        // Only search for a sidebar when Grimbo is missing
+        const box = document.getElementById('grimbo-box');
+
+        if (!box || !box.isConnected) {
             injectGrimbo();
         }
-    });
 
-    observer.observe(document.body, {
-        childList: true,
-        subtree: true
-    });
+    }, 1200);
+
 
 })();
