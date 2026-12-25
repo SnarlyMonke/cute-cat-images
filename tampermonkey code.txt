@@ -525,7 +525,9 @@
     waitForNavAndInject();
 
     // Initial lights injection
-    injectLights();
+    if (isDecember()) {
+        injectLights();
+    }
 
     // Gmail SPA navigation detection
     setInterval(() => {
@@ -563,11 +565,27 @@
             injectGrimbo();
         }
 
-        // Keep the lights alive.
+        // Christmas lights management
         const lights = document.getElementById('grimbo-lights');
 
-        if (!lights || !lights.isConnected) {
-            injectLights();
+        if (isDecember()) {
+
+            // Keep the lights alive.
+            if (!lights || !lights.isConnected) {
+                injectLights();
+            }
+
+        } else {
+
+            // No christmas, no lights.
+            if (lights) {
+                lights.remove();
+            }
+
+            if (lightsTimer) {
+                clearInterval(lightsTimer);
+                lightsTimer = null;
+            }
         }
 
     }, 1200);
