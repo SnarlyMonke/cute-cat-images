@@ -1,8 +1,8 @@
 
 // ==UserScript==
-// @name         little fello generator - Gmail
+// @name         little fello generator - gamil
 // @namespace    http://tampermonkey.net/
-// @version      6.0
+// @version      6.1 (christmasified 2)
 // @description  shmello generato for Gmail
 // @match        https://mail.google.com/*
 // @grant        none
@@ -14,6 +14,23 @@
 
     const BASE = "https://raw.githubusercontent.com/SnarlyMonke/cute-cat-images/main/cats/";
     const BASE_CHRISTMAS = "https://raw.githubusercontent.com/SnarlyMonke/cute-cat-images/main/christmas-cats/";
+
+    const LIGHTS_BASE = "https://raw.githubusercontent.com/SnarlyMonke/cute-cat-images/main/christmasifying/";
+
+    const LIGHTS_SIZE = "400px 150px";
+    const LIGHTS_HEIGHT = 80;
+    const LIGHTS_FPS = 1.5;
+
+    const LIGHTS_IMAGES = [1, 2, 3, 4].map(num => `${LIGHTS_BASE}lights${num}.png`);
+
+    const lightsPreloaded = LIGHTS_IMAGES.map(src => {
+        const img = new Image();
+        img.src = src;
+        return img;
+    });
+
+    let lightsTimer = null;
+    let currentLightsFrame = 1;
 
     let isInjecting = false;
     let currentUrl = location.href;
@@ -34,7 +51,7 @@
     function getBase() {
         const rand = seededRandom(getHourSeed());
 
-        if (isDecember) {
+        if (isDecember()) {
             // wonderufl chrustmastime
             return BASE_CHRISTMAS; // return christmas no matta what
         } else {
@@ -231,6 +248,70 @@
         return null;
     }
 
+    function getHotbarContainer() {
+
+        const searches = Array.from(
+            document.querySelectorAll(
+                'input, [role="combobox"], [contenteditable="true"]'
+            )
+        ).filter(el => {
+
+            if (!isVisible(el)) return false;
+
+            const text = (
+                (el.getAttribute('placeholder') || '') +
+                (el.getAttribute('aria-label') || '') +
+                (el.getAttribute('data-placeholder') || '')
+            ).toLowerCase();
+
+            return text.includes('search');
+        });
+
+        if (!searches.length) {
+            console.warn("grimbo lights: Gmail search bar not found");
+            return null;
+        }
+
+        const candidates = [];
+
+        for (const search of searches) {
+
+            let parent = search.parentElement;
+
+            while (parent && parent !== document.body) {
+
+                const rect = parent.getBoundingClientRect();
+
+                if (
+                    rect.top <= 20 &&
+                    rect.left <= 20 &&
+                    rect.width >= window.innerWidth * 0.7 &&
+                    rect.height >= 30 &&
+                    rect.height <= 160
+                ) {
+                    candidates.push(parent);
+                }
+
+                parent = parent.parentElement;
+            }
+        }
+
+        if (!candidates.length) {
+            console.warn("grimbo lights: couldn't identify Gmail's top bar");
+            return null;
+        }
+
+        // Pick the smallest matching horizontal container.
+        candidates.sort((a, b) =>
+                        a.getBoundingClientRect().height -
+                        b.getBoundingClientRect().height
+                       );
+
+        console.log("grimbo lights: found hotbar", candidates[0]);
+
+        return candidates[0];
+    }
+
     async function injectGrimbo() {
 
         const nav = getSidebarContainer();
@@ -302,7 +383,7 @@
             // sneaky text
             const subtag = document.createElement('div');
 
-            if (isDecember) {
+            if (isDecember()) {
                 subtag.textContent = `santa waz here 🎅`;
             } else {
                 subtag.textContent = `gupling waz here`;
@@ -341,6 +422,96 @@
         }
     }
 
+    function injectLights() {
+
+        const hotbar = getHotbarContainer();
+
+        if (!hotbar) return;
+
+        const existing = document.getElementById('grimbo-lights');
+
+        if (existing && existing.parentElement === hotbar) {
+            return;
+        }
+
+        if (existing) {
+            existing.remove();
+        }
+
+        if (lightsTimer) {
+            clearInterval(lightsTimer);
+            lightsTimer = null;
+        }
+
+        // Establish a stacking context.
+        const computedStyle = getComputedStyle(hotbar);
+
+        if (computedStyle.position === 'static') {
+            hotbar.style.position = 'relative';
+        }
+
+        hotbar.style.isolation = 'isolate';
+
+        const lights = document.createElement('div');
+
+        lights.id = 'grimbo-lights';
+
+        lights.setAttribute('aria-hidden', 'true');
+
+        lights.style.cssText = `
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: ${LIGHTS_HEIGHT}px;
+
+        background-image: url("${LIGHTS_BASE}lights1.png");
+        background-repeat: repeat-x;
+        background-position: center ${-LIGHTS_HEIGHT/3}px;
+        background-size: ${LIGHTS_HEIGHT/1.5*4.0}px ${LIGHTS_HEIGHT}px;
+
+        pointer-events: none !important;
+        user-select: none;
+
+        z-index: 0;
+    `;
+
+        // Insert behind the existing header contents.
+        hotbar.insertBefore(lights, hotbar.firstChild);
+
+        // Start the animation.
+        currentLightsFrame = 1;
+
+        lightsTimer = setInterval(() => {
+
+            if (!lights.isConnected) {
+                clearInterval(lightsTimer);
+                lightsTimer = null;
+                return;
+            }
+
+            const nextFrame = (currentLightsFrame % 4) + 1;
+
+            const nextImage = lightsPreloaded[nextFrame - 1];
+
+            // Only switch once the next image is fully loaded.
+            if (nextImage.complete && nextImage.naturalWidth > 0) {
+
+                currentLightsFrame = nextFrame;
+
+                lights.style.backgroundImage =
+                    `url("${LIGHTS_IMAGES[currentLightsFrame - 1]}")`;
+            }
+
+        }, 1000 / LIGHTS_FPS);
+
+        console.log(
+            "injected the lights!!!!!!!!!!",
+            hotbar,
+            lights
+        );
+    }
+
     function waitForNavAndInject() {
 
         if (getSidebarContainer()) {
@@ -352,6 +523,9 @@
 
     // Initial injection
     waitForNavAndInject();
+
+    // Initial lights injection
+    injectLights();
 
     // Gmail SPA navigation detection
     setInterval(() => {
@@ -382,14 +556,20 @@
             if (old) old.remove();
         }
 
-        // Only search for a sidebar when Grimbo is missing
+        // Keep Grimbo alive.
         const box = document.getElementById('grimbo-box');
 
         if (!box || !box.isConnected) {
             injectGrimbo();
         }
 
-    }, 1200);
+        // Keep the lights alive.
+        const lights = document.getElementById('grimbo-lights');
 
+        if (!lights || !lights.isConnected) {
+            injectLights();
+        }
+
+    }, 1200);
 
 })();
