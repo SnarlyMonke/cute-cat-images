@@ -36,11 +36,7 @@
 
         if (isDecember) {
             // wonderufl chrustmastime
-            if (rand < 0.1) {
-                return BASE; // 10% chance
-            } else {
-                return BASE_CHRISTMAS; // 90% chance
-            }
+            return BASE_CHRISTMAS; // return christmas no matta what
         } else {
             // boring old every day
             if (rand < 0.9) {
